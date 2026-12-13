@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Case Records — Admission Note Generator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Application Bar -->
+  <header class="topbar no-print">
+    <div class="topbar-brand">
+      <div class="brand-emblem" aria-hidden="true">ADM</div>
+      <div class="brand-text">
+        <h1>Case Records Admission Note Generator</h1>
+        <p>依循臨床病例報告（Case Records）句法與敘事格式</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <div class="preset-group">
+        <label for="presetSelect" class="sr-only">載入範例病例</label>
+        <select id="presetSelect" class="select-compact" title="載入範例病例">
+          <option value="">載入範例病例 (Presets)…</option>
+          <option value="sepsis">範例 1：68歲男性 — 發燒、呼吸困難 (肺炎併敗血症)</option>
+          <option value="pe">範例 2：54歲女性 — 突發胸痛與暈厥 (肺栓塞)</option>
+          <option value="cholangitis">範例 3：72歲男性 — 右上腹痛、發燒與黃疸 (急性膽管炎)</option>
+        </select>
+      </div>
+      <button type="button" id="btnClearAll" class="btn btn-ghost" title="清除所有欄位">清除全部</button>
+    </div>
+  </header>
+
+  <!-- Main Two-Pane Workspace -->
+  <main class="workspace">
+    <!-- LEFT PANE: Structured Clinical Input -->
+    <section class="input-pane no-print" aria-label="臨床資料輸入區">
+      <div class="pane-intro">
+        <span class="badge-crimson">Structured Clinical Input</span>
+        <span class="autosave-status" id="autosaveStatus">已自動儲存草稿</span>
+      </div>
+
+      <form id="admissionForm" autocomplete="off">
+        <!-- 1. Demographics & Chief Complaint -->
+        <div class="card">
+          <div class="card-header">
+            <h2><span class="step-num">1</span>基本資料與主訴 <span class="en-sub">Demographics &amp; Chief Complaint</span></h2>
+          </div>
+          <div class="card-body">
+            <div class="grid-3">
+              <div class="field">
+                <label for="age">年齡 (Age)</label>
+                <input type="number" id="age" min="0" max="120" placeholder="e.g. 68" />
+              </div>
+              <div class="field">
+                <label for="sex">性別 (Sex)</label>
+                <select id="sex">
+                  <option value="man">Man (男性)</option>
+                  <option value="woman">Woman (女性)</option>
+                  <option value="boy">Boy (男童)</option>
+                  <option value="girl">Girl (女童)</option>
+                  <option value="patient">Patient (中性)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="presentationType">入院句型 (Opening Frame)</label>
+                <select id="presentationType">
+                  <option value="admitted">was admitted to this hospital because of</option>
+                  <option value="ed">presented to the emergency department of this hospital because of</option>
+                  <option value="evaluated">was evaluated at this hospital because of</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="chiefComplaint">主訴 <span class="req">*</span> <span class="label-hint">Chief Complaint (英文名詞片語，例如 fever, productive cough, and progressive dyspnea)</span></label>
+              <input type="text" id="chiefComplaint" placeholder="e.g. fever, productive cough, and progressive dyspnea" />
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="presenterName">報告醫師 / 科別 (選填 Presenter)</label>
+                <input type="text" id="presenterName" placeholder="e.g. Dr. Jane Doe (Medicine)" />
+              </div>
+              <div class="field">
+                <label for="caseNumber">病例編號 (選填 Case Header)</label>
+                <input type="text" id="caseNumber" placeholder="e.g. Case 14-2026" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Present Illness (Timeline, Sig Pos, Sig Neg) -->
+        <div class="card">
+          <div class="card-header">
+            <h2><span class="step-num">2</span>現病史 <span class="en-sub">History of Present Illness</span></h2>
+          </div>
+          <div class="card-body">
+            <div class="grid-2">
+              <div class="field">
+                <label for="onsetTime">發病時間錨點 <span class="label-hint">Baseline anchor</span></label>
+                <input type="text" id="onsetTime" placeholder="e.g. 4 days / 2 weeks / 6 hours" />
+              </div>
+              <div class="field">
+                <label for="baselineHealth">基準健康狀態</label>
+                <select id="baselineHealth">
+                  <option value="usual">in usual state of health</option>
+                  <option value="well">generally well</option>
+                  <option value="custom">略過基準句 (直接敘述)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="hpiNarrative">病程經過摘要 <span class="label-hint">Chronological course (例如：when chills, a cough productive of purulent sputum, and malaise developed)</span></label>
+              <textarea id="hpiNarrative" rows="3" placeholder="e.g. when chills, a cough productive of yellow sputum, and progressive shortness of breath developed. Two days before admission, his temperature rose to 39.2°C..."></textarea>
+            </div>
+
+            <!-- Significant Positive Findings -->
+            <div class="subsection">
+              <div class="subsection-header">
+                <label for="posFindingInput">顯著陽性發現 <span class="en-tag pos">Significant Positive Findings</span></label>
+              </div>
+              <div class="tag-input-row">
+                <input type="text" id="posFindingInput" placeholder="輸入陽性症狀或徵象後按 Enter（可多筆）e.g. pleuritic right-sided chest pain" />
+                <button type="button" id="btnAddPos" class="btn btn-secondary">加入</button>
+              </div>
+              <div class="chip-list" id="posChipList" aria-label="已加入的陽性發現"></div>
+              <div class="quick-picks">
+                <span class="qp-label">常用：</span>
+                <button type="button" class="qp-btn" data-target="pos" data-val="rigors and diaphoresis">rigors &amp; diaphoresis</button>
+                <button type="button" class="qp-btn" data-target="pos" data-val="pleuritic chest pain">pleuritic chest pain</button>
+                <button type="button" class="qp-btn" data-target="pos" data-val="orthopnea and paroxysmal nocturnal dyspnea">orthopnea &amp; PND</button>
+                <button type="button" class="qp-btn" data-target="pos" data-val="generalized fatigue and anorexia">fatigue &amp; anorexia</button>
+                <button type="button" class="qp-btn" data-target="pos" data-val="decreased oral intake">decreased oral intake</button>
+              </div>
+            </div>
+
+            <!-- Significant Negative Findings -->
+            <div class="subsection">
+              <div class="subsection-header">
+                <label for="negFindingInput">顯著陰性發現 <span class="en-tag neg">Significant Negative Findings</span></label>
+                <select id="negPhraseStyle" class="select-inline" title="陰性發現句型">
+                  <option value="reported_no">The patient reported no…</option>
+                  <option value="no_history">There was no history of…</option>
+                  <option value="did_not_have">He/She did not have…</option>
+                </select>
+              </div>
+              <div class="tag-input-row">
+                <input type="text" id="negFindingInput" placeholder="輸入陰性發現後按 Enter（可多筆）e.g. hemoptysis, chest pain, headache" />
+                <button type="button" id="btnAddNeg" class="btn btn-secondary">加入</button>
+              </div>
+              <div class="chip-list" id="negChipList" aria-label="已加入的陰性發現"></div>
+              <div class="quick-picks">
+                <span class="qp-label">常用：</span>
+                <button type="button" class="qp-btn" data-target="neg" data-val="chest pain">chest pain</button>
+                <button type="button" class="qp-btn" data-target="neg" data-val="hemoptysis">hemoptysis</button>
+                <button type="button" class="qp-btn" data-target="neg" data-val="nausea or vomiting">nausea or vomiting</button>
+                <button type="button" class="qp-btn" data-target="neg" data-val="abdominal pain">abdominal pain</button>
+                <button type="button" class="qp-btn" data-target="neg" data-val="diarrhea or hematochezia">diarrhea / hematochezia</button>
+                <button type="button" class="qp-btn" data-target="neg" data-val="dysuria">dysuria</button>
+                <button type="button" class="qp-btn" data-target="neg" data-val="headache or neck stiffness">headache / neck stiffness</button>
+                <button type="button" class="qp-btn" data-target="neg" data-val="recent travel or sick contacts">recent travel / sick contacts</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Past History -->
+        <div class="card">
+          <div class="card-header">
+            <h2><span class="step-num">3</span>過去病史 <span class="en-sub">Past History</span></h2>
+          </div>
+          <div class="card-body">
+            <div class="subsection">
+              <div class="subsection-header">
+                <label for="pmhInput">內科病史 <span class="label-hint">Past Medical History</span></label>
+              </div>
+              <div class="tag-input-row">
+                <input type="text" id="pmhInput" placeholder="輸入過去病史後按 Enter e.g. hypertension, type 2 diabetes mellitus" />
+                <button type="button" id="btnAddPmh" class="btn btn-secondary">加入</button>
+              </div>
+              <div class="chip-list" id="pmhChipList"></div>
+              <div class="quick-picks">
+                <span class="qp-label">常用：</span>
+                <button type="button" class="qp-btn" data-target="pmh" data-val="hypertension">hypertension</button>
+                <button type="button" class="qp-btn" data-target="pmh" data-val="type 2 diabetes mellitus">type 2 DM</button>
+                <button type="button" class="qp-btn" data-target="pmh" data-val="hyperlipidemia">hyperlipidemia</button>
+                <button type="button" class="qp-btn" data-target="pmh" data-val="coronary artery disease">CAD</button>
+                <button type="button" class="qp-btn" data-target="pmh" data-val="atrial fibrillation">AFib</button>
+                <button type="button" class="qp-btn" data-target="pmh" data-val="chronic kidney disease">CKD</button>
+                <button type="button" class="qp-btn" data-target="pmh" data-val="chronic obstructive pulmonary disease">COPD</button>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="psh">手術史 <span class="label-hint">Surgical History (選填)</span></label>
+                <input type="text" id="psh" placeholder="e.g. laparoscopic cholecystectomy 8 years earlier" />
+              </div>
+              <div class="field">
+                <label for="allergies">藥物過敏史 <span class="label-hint">Allergies (留空為 NKDA)</span></label>
+                <input type="text" id="allergies" placeholder="e.g. penicillin (rash) 或留空" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="medications">常規用藥 <span class="label-hint">Home Medications (選填)</span></label>
+              <input type="text" id="medications" placeholder="e.g. lisinopril, metformin, atorvastatin, and aspirin" />
+            </div>
+
+            <div class="field">
+              <label for="socialHistory">社會史 / 家族史 <span class="label-hint">Social &amp; Family History (選填)</span></label>
+              <input type="text" id="socialHistory" placeholder="e.g. He was a former smoker with a 30-pack-year history and drank alcohol occasionally." />
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Optional Physical Examination & Vitals -->
+        <details class="card collapsible-card">
+          <summary class="card-header clickable-header">
+            <h2><span class="step-num opt">+</span>生命徵象與理學檢查 <span class="en-sub">Vital Signs &amp; Physical Exam (選填)</span></h2>
+            <span class="chevron" aria-hidden="true">▾</span>
+          </summary>
+          <div class="card-body">
+            <div class="grid-5">
+              <div class="field">
+                <label for="vitalTemp">體溫 (°C)</label>
+                <input type="text" id="vitalTemp" placeholder="38.9" />
+              </div>
+              <div class="field">
+                <label for="vitalBp">血壓 (mm Hg)</label>
+                <input type="text" id="vitalBp" placeholder="98/62" />
+              </div>
+              <div class="field">
+                <label for="vitalHr">心率 (bpm)</label>
+                <input type="text" id="vitalHr" placeholder="114" />
+              </div>
+              <div class="field">
+                <label for="vitalRr">呼吸 (/min)</label>
+                <input type="text" id="vitalRr" placeholder="24" />
+              </div>
+              <div class="field">
+                <label for="vitalSpo2">SpO₂ (%)</label>
+                <input type="text" id="vitalSpo2" placeholder="89" />
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="o2Delivery">氧氣條件</label>
+                <input type="text" id="o2Delivery" value="ambient air" placeholder="ambient air / 4 liters of oxygen per minute via nasal cannula" />
+              </div>
+              <div class="field">
+                <label for="peFindings">重點理學檢查發現</label>
+                <input type="text" id="peFindings" placeholder="e.g. Crackles and egophony were heard over the right lower lung field." />
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- 5. Laboratory Data (Significant Abnormal & Normal Values) -->
+        <div class="card">
+          <div class="card-header">
+            <h2><span class="step-num">4</span>檢驗數據 <span class="en-sub">Laboratory Data</span></h2>
+          </div>
+          <div class="card-body">
+            <!-- Significant Abnormal Lab Values -->
+            <div class="subsection">
+              <div class="subsection-header">
+                <label>顯著異常值 <span class="en-tag abnl">Significant Abnormal Values</span></label>
+                <button type="button" id="btnAddAbnlRow" class="btn btn-sm btn-secondary">+ 新增異常項目</button>
+              </div>
+              <div class="lab-table-head">
+                <span>檢驗項目 (Test)</span>
+                <span>數值與單位 (Value &amp; Unit)</span>
+                <span>參考範圍 (Ref, 選填)</span>
+                <span></span>
+              </div>
+              <div id="abnlLabRows" class="lab-rows"></div>
+              <div class="quick-picks">
+                <span class="qp-label">快速帶入：</span>
+                <button type="button" class="qp-lab-btn" data-name="White-cell count" data-val="16,400 per microliter" data-ref="4500–11,000">WBC</button>
+                <button type="button" class="qp-lab-btn" data-name="Hemoglobin" data-val="9.8 g per deciliter" data-ref="13.5–17.5">Hb</button>
+                <button type="button" class="qp-lab-btn" data-name="Platelet count" data-val="92,000 per microliter" data-ref="150,000–400,000">Plt</button>
+                <button type="button" class="qp-lab-btn" data-name="Creatinine" data-val="2.4 mg per deciliter" data-ref="0.60–1.50">Cr</button>
+                <button type="button" class="qp-lab-btn" data-name="Lactate" data-val="3.8 mmol per liter" data-ref="0.5–2.0">Lactate</button>
+                <button type="button" class="qp-lab-btn" data-name="C-reactive protein" data-val="184 mg per liter" data-ref="&lt;8.0">CRP</button>
+                <button type="button" class="qp-lab-btn" data-name="High-sensitivity troponin T" data-val="78 ng per liter" data-ref="&lt;14">hs-TnT</button>
+                <button type="button" class="qp-lab-btn" data-name="D-dimer" data-val="4250 ng per milliliter" data-ref="&lt;500">D-dimer</button>
+                <button type="button" class="qp-lab-btn" data-name="Total bilirubin" data-val="5.2 mg per deciliter" data-ref="0.0–1.0">T-Bil</button>
+              </div>
+            </div>
+
+            <!-- Significant Normal Lab Values -->
+            <div class="subsection">
+              <div class="subsection-header">
+                <label for="nlLabInput">顯著正常值 <span class="en-tag nl">Significant Normal Values</span></label>
+              </div>
+              <div class="tag-input-row">
+                <input type="text" id="nlLabInput" placeholder="輸入正常檢驗項目後按 Enter e.g. serum electrolytes, liver-function tests, coagulation panel" />
+                <button type="button" id="btnAddNlLab" class="btn btn-secondary">加入</button>
+              </div>
+              <div class="chip-list" id="nlLabChipList"></div>
+              <div class="quick-picks">
+                <span class="qp-label">常用正常項目：</span>
+                <button type="button" class="qp-btn" data-target="nlLab" data-val="electrolytes">electrolytes</button>
+                <button type="button" class="qp-btn" data-target="nlLab" data-val="results of renal-function tests">renal-function tests</button>
+                <button type="button" class="qp-btn" data-target="nlLab" data-val="results of liver-function tests">liver-function tests</button>
+                <button type="button" class="qp-btn" data-target="nlLab" data-val="coagulation studies">coagulation studies</button>
+                <button type="button" class="qp-btn" data-target="nlLab" data-val="cardiac troponin T">troponin T</button>
+                <button type="button" class="qp-btn" data-target="nlLab" data-val="serum lipase">lipase</button>
+                <button type="button" class="qp-btn" data-target="nlLab" data-val="thyrotropin">TSH (thyrotropin)</button>
+                <button type="button" class="qp-btn" data-target="nlLab" data-val="urinalysis">urinalysis</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="imagingFindings">影像 / 心電圖檢查 <span class="label-hint">Imaging &amp; ECG (選填，常於檢驗後接續描述)</span></label>
+              <textarea id="imagingFindings" rows="2" placeholder="e.g. Chest radiography showed a right lower-lobe consolidation without pleural effusion. Electrocardiography revealed sinus tachycardia without ischemic changes."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6. Emergency Department Management -->
+        <div class="card">
+          <div class="card-header">
+            <h2><span class="step-num">5</span>急診處置與動向 <span class="en-sub">Emergency Department Course &amp; Management</span></h2>
+          </div>
+          <div class="card-body">
+            <div class="subsection">
+              <div class="subsection-header">
+                <label for="edTxInput">急診藥物與處置項目 <span class="label-hint">Treatments, Procedures &amp; Orders</span></label>
+              </div>
+              <div class="tag-input-row">
+                <input type="text" id="edTxInput" placeholder="輸入急診處置後按 Enter e.g. intravenous isotonic crystalloids, empirical cefepime and vancomycin" />
+                <button type="button" id="btnAddEdTx" class="btn btn-secondary">加入</button>
+              </div>
+              <div class="chip-list" id="edTxChipList"></div>
+              <div class="quick-picks">
+                <span class="qp-label">常用處置：</span>
+                <button type="button" class="qp-btn" data-target="edTx" data-val="intravenous isotonic crystalloids">IV isotonic crystalloids</button>
+                <button type="button" class="qp-btn" data-target="edTx" data-val="supplemental oxygen via nasal cannula">O₂ via nasal cannula</button>
+                <button type="button" class="qp-btn" data-target="edTx" data-val="empirical broad-spectrum intravenous antimicrobial agents">empirical IV antibiotics</button>
+                <button type="button" class="qp-btn" data-target="edTx" data-val="intravenous unfractionated heparin">IV heparin</button>
+                <button type="button" class="qp-btn" data-target="edTx" data-val="intravenous acetaminophen">IV acetaminophen</button>
+                <button type="button" class="qp-btn" data-target="edTx" data-val="blood and sputum specimens were obtained for culture">blood &amp; sputum cultures</button>
+                <button type="button" class="qp-btn" data-target="edTx" data-val="emergency endotracheal intubation was performed">endotracheal intubation</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="edResponse">急診後續反應與補充說明 <span class="label-hint">Clinical response in ED (選填)</span></label>
+              <textarea id="edResponse" rows="2" placeholder="e.g. Blood pressure improved to 118/74 mm Hg after fluid resuscitation, and oxygen saturation rose to 96%."></textarea>
+            </div>
+
+            <div class="field">
+              <label for="disposition">住院動向 <span class="label-hint">Disposition</span></label>
+              <select id="disposition">
+                <option value="the general medicine service">the general medicine service (一般內科病房)</option>
+                <option value="the medical intensive care unit">the medical intensive care unit (內科加護病房 MICU)</option>
+                <option value="the cardiac care unit">the cardiac care unit (心臟加護病房 CCU)</option>
+                <option value="the surgical service">the surgical service (外科病房)</option>
+                <option value="the neurology service">the neurology service (神經內科病房)</option>
+                <option value="custom">自訂 (留空或下方補充)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- RIGHT PANE: Live Case Records Preview -->
+    <section class="preview-pane" aria-label="Admission Note 預覽">
+      <!-- Preview Toolbar -->
+      <div class="preview-toolbar no-print">
+        <div class="toolbar-toggles">
+          <label class="toggle-chip" title="顯示臨床風格的 Table 1 檢驗數據表">
+            <input type="checkbox" id="toggleTable1" checked />
+            <span>顯示 Table 1</span>
+          </label>
+          <label class="toggle-chip" title="標記病例報告經典句法結構">
+            <input type="checkbox" id="toggleAnnotations" />
+            <span>句法標記</span>
+          </label>
+          <label class="toggle-chip" title="切換為可手動微調文字模式">
+            <input type="checkbox" id="toggleEditMode" />
+            <span>手動編輯</span>
+          </label>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" id="btnCopyText" class="btn btn-primary">複製純文字</button>
+          <button type="button" id="btnCopyMd" class="btn btn-secondary">複製 Markdown</button>
+          <button type="button" id="btnPrint" class="btn btn-ghost">列印 / PDF</button>
+        </div>
+      </div>
+
+      <!-- Syntax Legend (visible only when toggleAnnotations is checked) -->
+      <div class="syntax-legend no-print" id="syntaxLegend" hidden>
+        <span class="legend-title">句法標記：</span>
+        <span class="legend-pill syn-open">開頭定式</span>
+        <span class="legend-pill syn-time">時間錨點</span>
+        <span class="legend-pill syn-neg">陰性排除</span>
+        <span class="legend-pill syn-lab">檢驗敘述</span>
+        <span class="legend-pill syn-ed">被動處置</span>
+      </div>
+
+      <!-- Manuscript Paper -->
+      <article class="manuscript-paper" id="manuscriptPaper">
+        <div class="doc-masthead">
+          <div class="doc-kicker">CASE RECORDS</div>
+          <div class="doc-rule"></div>
+          <h2 class="doc-case-title" id="previewTitle">Case Record — Admission Note</h2>
+        </div>
+
+        <h3 class="doc-section-head">Presentation of Case</h3>
+
+        <!-- Auto-generated rendered prose -->
+        <div id="previewProse" class="doc-prose"></div>
+
+        <!-- Manual edit textarea (shown when Edit Mode is on) -->
+        <textarea id="manualEditor" class="manual-editor no-print" hidden aria-label="手動編輯 Admission Note"></textarea>
+
+        <!-- Table 1 -->
+        <div id="previewTable1Container" class="doc-table-wrap" hidden>
+          <div class="doc-table-caption"><strong>Table 1.</strong> Laboratory Data.</div>
+          <table class="doc-table" id="previewTable1">
+            <thead>
+              <tr>
+                <th>Variable</th>
+                <th>Reference Range</th>
+                <th>On Presentation</th>
+              </tr>
+            </thead>
+            <tbody id="previewTable1Body"></tbody>
+          </table>
+          <div class="doc-table-footnote">Values are reported as entered from initial presentation in the emergency department.</div>
+        </div>
+      </article>
+
+      <!-- Reference Footer Note -->
+      <div class="style-reference-box no-print">
+        <strong>Case Records 句法核心原則：</strong>
+        第三人稱過去式與客觀被動語態（<em>was admitted</em>, <em>were administered</em>, <em>were normal</em>）、嚴格錨定發病時間軸（<em>until [X] before this admission</em>）、標準化陰性發現排除句型（<em>The patient reported no…</em>）、以及以完整英文名詞片語串聯臨床與檢驗數據。
+      </div>
+    </section>
+  </main>
+
+  <!-- Version Switcher Footer -->
+  <footer class="version-footer no-print" aria-label="版本切換">
+    <span class="vf-label">版本切換：</span>
+    <a href="index.html" class="vf-link active" aria-current="page">v1</a>
+    <a href="v2.html" class="vf-link">v2</a>
+    <a href="v3.html" class="vf-link">v3</a>
+  </footer>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
